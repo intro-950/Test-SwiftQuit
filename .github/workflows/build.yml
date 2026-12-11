@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
 
     env:
@@ -26,9 +26,10 @@ jobs:
             -project "Swift Quit.xcodeproj" \
             -scheme "Swift Quit" \
             -configuration Release \
-            -destination "platform=macOS,arch=arm64" \
+            -destination "generic/platform=macOS" \
             -derivedDataPath build \
             -disableAutomaticPackageResolution \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="" \
