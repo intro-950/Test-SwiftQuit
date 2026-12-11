@@ -77,46 +77,174 @@ class SwiftQuit {
     }
 
 
-    private static var fallbackTimer: Timer?
 
-    private static var tracked: [
-        Int32: (
-            app: NSRunningApplication,
-            count: Int?,
-            lastActive: Date
-        )
-    ] = [:]
+    private static var mouseMonitor: Any?
+    private static var keyboardMonitor: Any?
 
     private static var pending: [Int32: UUID] = [:]
 
+    private struct CloseClick {
+        let app: NSRunningApplication
+        let position: CGPoint
+        let timestamp: TimeInterval
+    }
+
+    private static var closeClick: CloseClick?
+
     @objc class func activateAutomaticAppClosing() {
 
-        swindler.on { (event: WindowDestroyedEvent) in
-            let pid = event.window.application.processIdentifier
+        guard mouseMonitor == nil else { return }
 
-            DispatchQueue.main.async {
-                guard let app = NSRunningApplication(
-                    processIdentifier: pid
-                ) else { return }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseUp]
+        ) { event in
 
-                if windowCount(app) == 0 {
-                    requestClose(app)
-                }
+            if event.type == .leftMouseDown {
+                handleMouseDown(event)
+            } else if event.type == .leftMouseUp {
+                handleMouseUp(event)
             }
         }
 
-        guard fallbackTimer == nil else { return }
+        keyboardMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: .keyDown
+        ) { event in
 
-        let timer = Timer(
-            timeInterval: 0.5,
-            repeats: true
-        ) { _ in
-            pollActiveWindows()
+            handleKeyboardClose(event)
         }
 
-        fallbackTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-        print("Native AX fallback enabled")
+        NSLog("SQ2: event-driven closing enabled")
+
+        if mouseMonitor == nil {
+            NSLog("SQ2: mouse monitor unavailable")
+        }
+
+        if keyboardMonitor == nil {
+            NSLog("SQ2: keyboard monitor unavailable")
+        }
+    }
+
+    private static func closeButtonAt(
+        _ point: CGPoint
+    ) -> AXUIElement? {
+
+        let system = AXUIElementCreateSystemWide()
+        var hit: AXUIElement?
+
+        guard AXUIElementCopyElementAtPosition(
+            system,
+            Float(point.x),
+            Float(point.y),
+            &hit
+        ) == .success else { return nil }
+
+        guard var element = hit else { return nil }
+
+        for _ in 0..<4 {
+
+            var subrole: CFTypeRef?
+
+            if AXUIElementCopyAttributeValue(
+                element,
+                kAXSubroleAttribute as CFString,
+                &subrole
+            ) == .success,
+               let role = subrole as? String,
+               role == kAXCloseButtonSubrole {
+
+                return element
+            }
+
+            var parent: CFTypeRef?
+
+            guard AXUIElementCopyAttributeValue(
+                element,
+                kAXParentAttribute as CFString,
+                &parent
+            ) == .success,
+                  let value = parent,
+                  CFGetTypeID(value) == AXUIElementGetTypeID()
+            else { return nil }
+
+            element = value as! AXUIElement
+        }
+
+        return nil
+    }
+
+    private static func handleMouseDown(
+        _ event: NSEvent
+    ) {
+
+        closeClick = nil
+
+        guard let point = event.cgEvent?.location,
+              let button = closeButtonAt(point)
+        else { return }
+
+        var pid: pid_t = 0
+
+        guard AXUIElementGetPid(button, &pid) == .success,
+              let app = NSRunningApplication(
+                  processIdentifier: pid
+              ),
+              app.activationPolicy == .regular,
+              isEligible(app),
+              windowCount(app) == 1
+        else { return }
+
+        closeClick = CloseClick(
+            app: app,
+            position: point,
+            timestamp: event.timestamp
+        )
+    }
+
+    private static func handleMouseUp(
+        _ event: NSEvent
+    ) {
+
+        guard let click = closeClick else { return }
+
+        closeClick = nil
+
+        guard let point = event.cgEvent?.location
+        else { return }
+
+        let distance = hypot(
+            Double(point.x - click.position.x),
+            Double(point.y - click.position.y)
+        )
+
+        let elapsed = event.timestamp - click.timestamp
+
+        guard distance <= 8,
+              elapsed >= 0,
+              elapsed <= 3
+        else { return }
+
+        requestClose(click.app, reason: "close button")
+    }
+
+    private static func handleKeyboardClose(
+        _ event: NSEvent
+    ) {
+
+        let modifiers = event.modifierFlags.intersection(
+            [.command, .shift, .option, .control]
+        )
+
+        guard modifiers == .command,
+              !event.isARepeat,
+              event.charactersIgnoringModifiers?
+                  .lowercased() == "w",
+              let app = NSWorkspace.shared.frontmostApplication,
+              app.activationPolicy == .regular,
+              isEligible(app),
+              windowCount(app) == 1
+        else { return }
+
+        requestClose(app, reason: "Command-W")
     }
 
     private static func windowCount(
@@ -177,71 +305,21 @@ class SwiftQuit {
             && shouldCloseApplication(applicationName: path)
     }
 
-    private static func pollActiveWindows() {
-
-        let now = Date()
-
-        if let app = NSWorkspace.shared.frontmostApplication,
-           app.activationPolicy == .regular,
-           isEligible(app) {
-
-            let pid = app.processIdentifier
-
-            if var entry = tracked[pid] {
-                entry.lastActive = now
-                tracked[pid] = entry
-            } else {
-                tracked[pid] = (app, nil, now)
-            }
-        }
-
-        tracked = tracked.filter {
-            !$0.value.app.isTerminated
-            && now.timeIntervalSince($0.value.lastActive) <= 3
-        }
-
-        let candidates = tracked.sorted {
-            $0.value.lastActive > $1.value.lastActive
-        }.prefix(2)
-
-        for (pid, entry) in candidates {
-
-            guard isEligible(entry.app),
-                  let count = windowCount(entry.app)
-            else { continue }
-
-            if count > 0 {
-                pending.removeValue(forKey: pid)
-            }
-
-            if let previous = entry.count,
-               previous > 0,
-               count == 0 {
-
-                print("AX fallback: last window closed")
-                requestClose(entry.app)
-            }
-
-            tracked[pid] = (
-                entry.app,
-                count,
-                entry.lastActive
-            )
-        }
-    }
 
     private static func requestClose(
-        _ app: NSRunningApplication
+        _ app: NSRunningApplication,
+        reason: String
     ) {
 
         guard isEligible(app) else { return }
 
         let pid = app.processIdentifier
-
-        guard pending[pid] == nil else { return }
-
         let token = UUID()
+        let name = app.localizedName ?? "Unknown"
+
         pending[pid] = token
+
+        NSLog("%@", "SQ2: close action: \(name), \(reason)")
 
         let delay = max(
             0,
@@ -249,17 +327,39 @@ class SwiftQuit {
         )
 
         DispatchQueue.main.asyncAfter(
-            deadline: .now() + .seconds(delay)
+            deadline: .now() + 0.35
         ) {
-            guard pending[pid] == token else { return }
 
-            pending.removeValue(forKey: pid)
+            guard pending[pid] == token else { return }
 
             guard isEligible(app),
                   windowCount(app) == 0
-            else { return }
+            else {
 
-            terminateApplication(app: app)
+                pending.removeValue(forKey: pid)
+                NSLog("%@", "SQ2: cancelled: \(name)")
+                return
+            }
+
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + max(0.3, Double(delay))
+            ) {
+
+                guard pending[pid] == token else { return }
+
+                pending.removeValue(forKey: pid)
+
+                guard isEligible(app),
+                      windowCount(app) == 0
+                else {
+
+                    NSLog("%@", "SQ2: final check cancelled: \(name)")
+                    return
+                }
+
+                NSLog("%@", "SQ2: terminating: \(name)")
+                terminateApplication(app: app)
+            }
         }
     }
 
