@@ -1,0 +1,48 @@
+name: Build Test-SwiftQuit
+
+on:
+  push:
+    branches:
+      - fix-bettercmdtab-compat
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Swift Quit
+        run: |
+          xcodebuild \
+            -project "Swift Quit.xcodeproj" \
+            -scheme "Swift Quit" \
+            -configuration Release \
+            -destination "platform=macOS,arch=arm64" \
+            -derivedDataPath build \
+            -disableAutomaticPackageResolution \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package application
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "build/Build/Products/Release/Swift Quit.app" \
+            "Test-SwiftQuit.zip"
+
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test-SwiftQuit
+          path: Test-SwiftQuit.zip
+          retention-days: 7
