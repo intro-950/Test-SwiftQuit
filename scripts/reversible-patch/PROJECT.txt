@@ -1,0 +1,34 @@
+Swift Quit — обратимый патч для устранения конфликта с BetterCmdTab
+
+Готовый архив SwiftQuit-Patch-v2.zip и исходный diff SwiftQuit-Patch-2.patch
+доступны в GitHub Releases. Архив рассчитан на Swift Quit 1.5 (сборка 1)
+на Mac с чипом Apple. Инструкция по установке и откату находится в Readme.txt.
+
+Логика закрытия и проект Xcode находятся в корне репозитория в ветке
+fix-bettercmdtab-compat. В этой ветке зафиксированы подготовка патча,
+инсталлятор и деинсталлятор. Сам Swift-патч соответствует коммиту 4f0f710,
+исходный diff рассчитан от e798628.
+
+Сборка архива
+
+В корне репозитория на macOS выполните:
+
+  /usr/bin/python3 scripts/reversible-patch/build.py
+
+Готовый архив появится в dist/SwiftQuit-Patch-v2.zip. Через --output
+можно задать другой путь. Сборка использует Git и Python 3 из Apple
+Command Line Tools. Xcode и запуск Swift Quit не требуются.
+
+В inputs/ находятся оригинальный Swift Quit 1.5 и тестовая сборка
+4f0f710 из GitHub Actions. Сборщик временно распаковывает обе копии
+и исправляет локальную подпись тестовой копии для сборки архива.
+Интернет для сборки из клона с полной историей не требуется.
+
+Исходный Swift Quit 1.5
+https://github.com/onebadidea/swiftquit/releases/tag/v1.5
+
+Тестовая сборка
+https://github.com/intro-950/Test-SwiftQuit/actions/runs/48889157012
+
+Готовые архивы
+https://github.com/intro-950/Test-SwiftQuit/releases

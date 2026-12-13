@@ -1,0 +1,53 @@
+name: Build SwiftQuit reversible patch
+
+on:
+  push:
+    branches:
+      - fix-bettercmdtab-compat
+    paths:
+      - 'scripts/reversible-patch/**'
+      - '.github/workflows/reversible-patch.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build and verify installer archive
+        run: |
+          zip="$RUNNER_TEMP/SwiftQuit-Patch-v2.zip"
+          /usr/bin/python3 scripts/reversible-patch/build.py --output "$zip"
+          /usr/bin/python3 - "$zip" <<'PY'
+          from pathlib import Path
+          import stat
+          import subprocess
+          import sys
+          import tempfile
+          from zipfile import ZipFile
+
+          commands = ["Инсталлятор.command", "Деинсталлятор.command"]
+          with ZipFile(sys.argv[1]) as archive:
+              assert archive.testzip() is None
+              assert archive.namelist() == [*commands, "Readme.txt"]
+              with tempfile.TemporaryDirectory() as root:
+                  for name in commands:
+                      assert archive.getinfo(name).external_attr >> 16 & stat.S_IXUSR
+                      script = Path(archive.extract(name, root))
+                      subprocess.run(["/bin/bash", "-n", script], check=True)
+                      python = script.read_text().split("<<'SWIFTQUIT_PYTHON'\n", 1)[1]
+                      compile(python.rsplit("\nSWIFTQUIT_PYTHON", 1)[0], name, "exec")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwiftQuit-Patch-v2
+          path: ${{ runner.temp }}/SwiftQuit-Patch-v2.zip
+          if-no-files-found: error
+          retention-days: 7
