@@ -47,9 +47,9 @@ enum LastWindowPolicy {
                 continue
             }
 
-            // Network Monitor can order its main window out instead of destroying it.
-            // Only the exact window observed at the user's close action may disappear this way.
-            if bundleID == networkMonitor && window.id == closing { continue }
+            // Both apps can retain their closed window offscreen. The ID was
+            // captured before the click or Command-W, never inferred afterwards.
+            if window.id == closing { continue }
             if frame == CGRect(x: display.minX, y: display.maxY - 500, width: 500, height: 500),
                !ignoredPanel {
                 ignoredPanel = true
