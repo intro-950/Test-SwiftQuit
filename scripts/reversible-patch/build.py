@@ -22,7 +22,7 @@ SOURCE = "Swift Quit/SwiftQuit.swift"
 INFO = "Contents/Info.plist"
 ICON = "Contents/Resources/Assets.car"
 APP_BINARY = "Contents/MacOS/Swift Quit"
-COMMIT = "41726daa77ac8c4b367f551f0042cdbc6585b6c3"
+COMMIT = "6fb5ba0f7e514ff6335aed3cce839eb365289d34"
 BASE_COMMIT = "e79862878defee63c77012b45f1af74cdb02bf72"
 
 
@@ -133,14 +133,14 @@ def make_payload(original, tested):
         assert ranges, path
         return ranges
 
-    things_source = "Swift Quit/ThingsWindows.swift"
+    window_source = "Swift Quit/LastWindowPolicy.swift"
     payload = {
         "Files": changes,
         "SourceChanges": {
             "Base": BASE_COMMIT,
             "Path": SOURCE,
             "LineRanges": line_ranges(SOURCE),
-            "ThingsWindowPolicy": {"Path": things_source, "LineRanges": line_ranges(things_source)},
+            "LastWindowPolicy": {"Path": window_source, "LineRanges": line_ranges(window_source)},
             "MenuIconSource": "Swift Quit/Assets.xcassets/MenuIcon.imageset",
             "MenuIconCommit": "50ccf25",
         },
