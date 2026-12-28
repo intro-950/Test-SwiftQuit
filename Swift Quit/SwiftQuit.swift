@@ -113,14 +113,14 @@ class SwiftQuit {
             handleKeyboardClose(event)
         }
 
-        NSLog("SQ2: event-driven closing enabled")
+        NSLog("SQ3: event-driven closing enabled")
 
         if mouseMonitor == nil {
-            NSLog("SQ2: mouse monitor unavailable")
+            NSLog("SQ3: mouse monitor unavailable")
         }
 
         if keyboardMonitor == nil {
-            NSLog("SQ2: keyboard monitor unavailable")
+            NSLog("SQ3: keyboard monitor unavailable")
         }
     }
 
@@ -236,8 +236,9 @@ class SwiftQuit {
 
         guard modifiers == .command,
               !event.isARepeat,
-              event.charactersIgnoringModifiers?
-                  .lowercased() == "w",
+              event.charactersIgnoringModifiers?.lowercased() == "w"
+                || event.characters?.lowercased() == "w"
+                || (event.keyCode == 13 && event.charactersIgnoringModifiers?.lowercased() == "ц"),
               let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular,
               isEligible(app),
@@ -271,6 +272,10 @@ class SwiftQuit {
               let windows = value as? [AXUIElement]
         else { return nil }
 
+        if app.bundleIdentifier == ThingsWindows.bundleID {
+            guard !app.isHidden else { return nil }
+            return ThingsWindows.count(for: app.processIdentifier, accessibilityWindows: windows)
+        }
         return windows.count
     }
 
@@ -319,7 +324,7 @@ class SwiftQuit {
 
         pending[pid] = token
 
-        NSLog("%@", "SQ2: close action: \(name), \(reason)")
+        NSLog("%@", "SQ3: close action: \(name), \(reason)")
 
         let delay = max(
             0,
@@ -337,7 +342,7 @@ class SwiftQuit {
             else {
 
                 pending.removeValue(forKey: pid)
-                NSLog("%@", "SQ2: cancelled: \(name)")
+                NSLog("%@", "SQ3: cancelled: \(name)")
                 return
             }
 
@@ -353,11 +358,11 @@ class SwiftQuit {
                       windowCount(app) == 0
                 else {
 
-                    NSLog("%@", "SQ2: final check cancelled: \(name)")
+                    NSLog("%@", "SQ3: final check cancelled: \(name)")
                     return
                 }
 
-                NSLog("%@", "SQ2: terminating: \(name)")
+                NSLog("%@", "SQ3: terminating: \(name)")
                 terminateApplication(app: app)
             }
         }

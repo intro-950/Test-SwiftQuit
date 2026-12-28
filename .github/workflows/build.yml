@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix-bettercmdtab-compat
+      - fix-things-last-window
 
 permissions:
   contents: read
@@ -19,6 +20,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check last-window policy
+        run: |
+          xcrun swiftc -swift-version 5 "Swift Quit/ThingsWindows.swift" scripts/tests/main.swift -o "$RUNNER_TEMP/window-tests"
+          "$RUNNER_TEMP/window-tests"
 
       - name: Build Swift Quit
         run: |
