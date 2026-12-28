@@ -82,9 +82,11 @@ class SwiftQuit {
     private static var keyboardMonitor: Any?
 
     private static var pending: [Int32: UUID] = [:]
+    private static var spaceObserver: NSObjectProtocol?
 
     private struct CloseClick {
         let app: NSRunningApplication
+        let windowID: CGWindowID
         let position: CGPoint
         let timestamp: TimeInterval
     }
@@ -94,6 +96,14 @@ class SwiftQuit {
     @objc class func activateAutomaticAppClosing() {
 
         guard mouseMonitor == nil else { return }
+
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            // A Space transition can also make a window disappear from the screen.
+            closeClick = nil
+            pending.removeAll()
+        }
 
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .leftMouseUp]
@@ -190,11 +200,12 @@ class SwiftQuit {
               ),
               app.activationPolicy == .regular,
               isEligible(app),
-              windowCount(app) == 1
+              case let .single(windowID) = windowState(app)
         else { return }
 
         closeClick = CloseClick(
             app: app,
+            windowID: windowID,
             position: point,
             timestamp: event.timestamp
         )
@@ -223,7 +234,7 @@ class SwiftQuit {
               elapsed <= 3
         else { return }
 
-        requestClose(click.app, reason: "close button")
+        requestClose(click.app, windowID: click.windowID, reason: "close button")
     }
 
     private static func handleKeyboardClose(
@@ -242,17 +253,17 @@ class SwiftQuit {
               let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular,
               isEligible(app),
-              windowCount(app) == 1
+              case let .single(windowID) = windowState(app)
         else { return }
 
-        requestClose(app, reason: "Command-W")
+        requestClose(app, windowID: windowID, reason: "Command-W")
     }
 
-    private static func windowCount(
-        _ app: NSRunningApplication
-    ) -> Int? {
+    private static func windowState(
+        _ app: NSRunningApplication, closing: CGWindowID? = nil
+    ) -> LastWindowPolicy.State {
 
-        guard !app.isTerminated else { return nil }
+        guard !app.isTerminated else { return .blocked }
 
         let element = AXUIElementCreateApplication(
             app.processIdentifier
@@ -270,13 +281,16 @@ class SwiftQuit {
 
         guard result == .success,
               let windows = value as? [AXUIElement]
-        else { return nil }
+        else { return .blocked }
 
-        if app.bundleIdentifier == ThingsWindows.bundleID {
-            guard !app.isHidden else { return nil }
-            return ThingsWindows.count(for: app.processIdentifier, accessibilityWindows: windows)
+        if LastWindowPolicy.usesWindowServer(app.bundleIdentifier) {
+            return LastWindowPolicy.state(for: app, accessibilityWindows: windows, closing: closing)
         }
-        return windows.count
+        switch windows.count {
+        case 0: return .empty
+        case 1: return .single(kCGNullWindowID)
+        default: return .blocked
+        }
     }
 
     private static func isEligible(
@@ -313,6 +327,7 @@ class SwiftQuit {
 
     private static func requestClose(
         _ app: NSRunningApplication,
+        windowID: CGWindowID,
         reason: String
     ) {
 
@@ -338,7 +353,7 @@ class SwiftQuit {
             guard pending[pid] == token else { return }
 
             guard isEligible(app),
-                  windowCount(app) == 0
+                  windowState(app, closing: windowID) == .empty
             else {
 
                 pending.removeValue(forKey: pid)
@@ -355,7 +370,7 @@ class SwiftQuit {
                 pending.removeValue(forKey: pid)
 
                 guard isEligible(app),
-                      windowCount(app) == 0
+                      windowState(app, closing: windowID) == .empty
                 else {
 
                     NSLog("%@", "SQ3: final check cancelled: \(name)")

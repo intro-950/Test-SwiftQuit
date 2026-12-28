@@ -25,7 +25,7 @@ jobs:
 
       - name: Check last-window policy
         run: |
-          xcrun swiftc -swift-version 5 "Swift Quit/ThingsWindows.swift" scripts/tests/main.swift -o "$RUNNER_TEMP/window-tests"
+          xcrun swiftc -swift-version 5 "Swift Quit/LastWindowPolicy.swift" scripts/tests/main.swift -o "$RUNNER_TEMP/window-tests"
           "$RUNNER_TEMP/window-tests"
 
       - name: Build Swift Quit

@@ -1,33 +1,51 @@
 import AppKit
 
-let display = CGRect(x: 0, y: 0, width: 1470, height: 956)
-let hiddenPanel = ThingsWindows.Window(bounds: CGRect(x: 0, y: 456, width: 500, height: 500),
-                                       onScreen: false, layer: 0)
-let menu = ThingsWindows.Window(bounds: CGRect(x: 0, y: 0, width: 1470, height: 33),
-                                onScreen: false, layer: 0)
-let list = ThingsWindows.Window(bounds: CGRect(x: 820, y: 52, width: 630, height: 885),
-                                onScreen: true, layer: 0)
-let secondList = ThingsWindows.Window(bounds: CGRect(x: 10, y: 10, width: 700, height: 650),
-                                      onScreen: true, layer: 0)
-let offSpace = ThingsWindows.Window(bounds: secondList.bounds, onScreen: false, layer: 0)
-let quickEntry = ThingsWindows.Window(bounds: hiddenPanel.bounds, onScreen: true, layer: 3)
-let visibleSquare = ThingsWindows.Window(bounds: hiddenPanel.bounds, onScreen: true, layer: 0)
-let empty = ThingsWindows.Window(bounds: .zero, onScreen: false, layer: 0)
+typealias Policy = LastWindowPolicy
+let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
+let panel = Policy.Window(id: 584, bounds: CGRect(x: 0, y: 456, width: 500, height: 500),
+                          onScreen: false, layer: 0)
+let menu = Policy.Window(id: 595, bounds: CGRect(x: 0, y: 0, width: 1470, height: 33),
+                         onScreen: false, layer: 0)
+let list = Policy.Window(id: 579, bounds: CGRect(x: 820, y: 52, width: 630, height: 885),
+                         onScreen: true, layer: 0)
+let monitor = Policy.Window(id: 1540, bounds: CGRect(x: 499, y: 34, width: 820, height: 872),
+                            onScreen: true, layer: 0)
+let retained = Policy.Window(id: monitor.id, bounds: CGRect(x: 89, y: 34, width: 820, height: 872),
+                             onScreen: false, layer: 0)
+let other = Policy.Window(id: 1550, bounds: retained.bounds, onScreen: false, layer: 0)
+let quickEntry = Policy.Window(id: 590, bounds: panel.bounds, onScreen: true, layer: 3)
+let visibleSquare = Policy.Window(id: 591, bounds: panel.bounds, onScreen: true, layer: 0)
+let empty = Policy.Window(id: 578, bounds: .zero, onScreen: false, layer: 0)
 
-func count(_ windows: [ThingsWindows.Window], blocked: Bool = false) -> Int? {
-    ThingsWindows.count(windows, display: display, minimizedOrModal: blocked)
+func check(_ windows: [Policy.Window], _ expected: Policy.State, closing: CGWindowID? = nil,
+           blocked: Bool = false, bundleID: String = Policy.things, line: UInt = #line) {
+    let state = Policy.state(for: windows, display: screen, bundleID: bundleID,
+                             closing: closing, minimizedOrModal: blocked)
+    precondition(state == expected, "Unexpected result at line \\(line): \\(state)")
 }
 
-precondition(count([list, hiddenPanel, empty]) == 1)
-precondition(count([hiddenPanel, menu, menu, empty]) == 0)
-precondition(count([list, secondList, hiddenPanel]) == 2)
-precondition(count([secondList, hiddenPanel]) == 1)
-precondition(count([list, offSpace]) == nil)
-precondition(count([offSpace, hiddenPanel]) == nil)
-precondition(count([hiddenPanel, quickEntry]) == nil)
-precondition(count([visibleSquare]) == 1)
-precondition(count([hiddenPanel, hiddenPanel]) == nil)
-precondition(count([hiddenPanel], blocked: true) == nil)
-precondition(count([list], blocked: true) == nil)
-precondition(count([]) == 0)
-print("Things window checks passed.")
+check([list, panel, empty], .single(list.id))
+check([panel, menu, menu, empty], .empty, closing: list.id)
+check([list, monitor, panel], .blocked)
+check([monitor, panel], .single(monitor.id))
+check([list, other], .blocked)
+check([other, panel], .blocked)
+check([panel, quickEntry], .blocked)
+check([visibleSquare], .single(visibleSquare.id))
+check([panel, panel], .blocked)
+check([panel], .blocked, blocked: true)
+check([list], .blocked, blocked: true)
+check([], .empty)
+check([monitor, panel, menu], .single(monitor.id), bundleID: Policy.networkMonitor)
+check([retained, panel, menu], .empty, closing: monitor.id, bundleID: Policy.networkMonitor)
+check([retained, panel], .blocked, bundleID: Policy.networkMonitor)
+check([other, panel], .blocked, closing: monitor.id, bundleID: Policy.networkMonitor)
+check([retained, panel], .blocked, closing: monitor.id, blocked: true, bundleID: Policy.networkMonitor)
+check([monitor, panel], .single(monitor.id), closing: monitor.id, bundleID: Policy.networkMonitor)
+check([retained, panel, list], .single(list.id), closing: monitor.id, bundleID: Policy.networkMonitor)
+check([retained], .blocked, closing: monitor.id)
+check([retained], .blocked, closing: monitor.id, bundleID: Policy.networkMonitor + ".agent")
+precondition(!Policy.usesWindowServer("at.obdev.littlesnitch.agent"))
+precondition(!Policy.usesWindowServer("at.obdev.littlesnitch"))
+precondition(!Policy.usesWindowServer(nil))
+print("Things and Little Snitch Network Monitor checks passed.")

@@ -1,6 +1,7 @@
 Swift Quit — обратимый патч для устранения конфликта с BetterCmdTab
 
-Версия 3. Закрытие последнего окна Things на Mac с чипом Apple.
+Версия 3. Закрытие последнего окна Things и Little Snitch Network Monitor
+на Mac с чипом Apple.
 Исходники приложения и проект Xcode находятся в корне репозитория.
 Проверки окон находятся в scripts/tests/main.swift.
 

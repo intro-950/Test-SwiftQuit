@@ -45,12 +45,17 @@ def root_attributes(app):
 
 def restore_root_attributes(app, metadata):
     app.chmod(metadata["Mode"])
-    expected = metadata["Attributes"]
+    # macOS manages its per-user access list and may reorder it on a copy.
+    # Never write an old access list back to a newly staged application.
+    expected = dict(metadata["Attributes"])
+    expected.pop("com.apple.macl", None)
     current = root_attributes(app)
     for name, value in expected.items():
         if current.get(name) != value:
             subprocess.run(["/usr/bin/xattr", "-wx", name, value.hex(), app], check=True)
-    if root_attributes(app) != expected:
+    restored = root_attributes(app)
+    restored.pop("com.apple.macl", None)
+    if restored != expected:
         raise ValueError("Исходные атрибуты приложения не прошли проверку.")
 
 
