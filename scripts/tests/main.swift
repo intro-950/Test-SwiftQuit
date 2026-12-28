@@ -74,3 +74,14 @@ for bundle in [Policy.things, Policy.networkMonitor] {
     precondition(!before!.matchesClosePoint(CGPoint(x: monitor.bounds.midX, y: monitor.bounds.midY)))
 }
 print("Last-window event timing and click checks passed.")
+
+let corner = Policy.Window(id: 577, bounds: CGRect(x: 0, y: 916, width: 40, height: 40),
+                           onScreen: true, layer: 3)
+check([panel, menu, list, corner], .single(list.id))
+check([panel, menu, corner], .empty)
+check([corner, list, monitor], .blocked)
+check([corner, corner], .blocked)
+check([corner, list], .blocked, blocked: true)
+check([corner, monitor], .blocked, bundleID: Policy.networkMonitor)
+check([list, Policy.Window(id: 9, bounds: corner.bounds, onScreen: true, layer: 0)], .blocked)
+print("Things corner panel checks passed")

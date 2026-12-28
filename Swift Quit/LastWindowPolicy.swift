@@ -29,11 +29,20 @@ enum LastWindowPolicy {
         guard usesWindowServer(bundleID), !minimizedOrModal else { return .blocked }
         var visible: CGWindowID?
         var ignoredPanel = false
+        var ignoredCornerPanel = false
 
         for window in windows {
             let frame = window.bounds
             guard !frame.isNull, !frame.isInfinite else { return .blocked }
             if frame.isEmpty { continue }
+            // Things shows a small floating surface at the lower left while
+            // its list is open. Never ignore a second panel or a normal window.
+            if bundleID == things, window.layer == 3, window.onScreen,
+               frame == CGRect(x: display.minX, y: display.maxY - 40, width: 40, height: 40) {
+                guard !ignoredCornerPanel else { return .blocked }
+                ignoredCornerPanel = true
+                continue
+            }
             if window.layer != 0 {
                 // A visible floating panel, e.g. Quick Entry, still needs the app.
                 if window.onScreen && window.layer > 0
