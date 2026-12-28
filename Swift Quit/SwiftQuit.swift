@@ -8,6 +8,7 @@
 import Foundation
 import AppKit
 import ApplicationServices
+import os.log
 import AXSwift
 import Swindler
 import PromiseKit
@@ -83,6 +84,9 @@ class SwiftQuit {
 
     private static var pending: [Int32: UUID] = [:]
     private static var spaceObserver: NSObjectProtocol?
+    private static var activationObserver: NSObjectProtocol?
+    private static var targetTimer: Timer?
+    private static var recentTarget: LastWindowPolicy.Target?
 
     private struct CloseClick {
         let app: NSRunningApplication
@@ -102,8 +106,16 @@ class SwiftQuit {
         ) { _ in
             // A Space transition can also make a window disappear from the screen.
             closeClick = nil
+            recentTarget = nil
             pending.removeAll()
         }
+
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { _ in
+            trackFrontmostWindow()
+        }
+        trackFrontmostWindow()
 
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .leftMouseUp]
@@ -123,15 +135,58 @@ class SwiftQuit {
             handleKeyboardClose(event)
         }
 
-        NSLog("SQ3: event-driven closing enabled")
+        NSLog("SQ4: event-driven closing enabled")
 
         if mouseMonitor == nil {
-            NSLog("SQ3: mouse monitor unavailable")
+            NSLog("SQ4: mouse monitor unavailable")
         }
 
         if keyboardMonitor == nil {
-            NSLog("SQ3: keyboard monitor unavailable")
+            NSLog("SQ4: keyboard monitor unavailable")
         }
+    }
+
+    // Sampling only records a potential target in these two apps. It never
+    // requests termination. A close click or Command-W is still required.
+    private static func trackFrontmostWindow() {
+        targetTimer?.invalidate()
+        targetTimer = nil
+        recentTarget = nil
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              LastWindowPolicy.usesWindowServer(app.bundleIdentifier),
+              app.activationPolicy == .regular, isEligible(app) else { return }
+
+        func capture() {
+            recentTarget = observedTarget(app)
+        }
+        capture()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { timer in
+            guard app.isActive, !app.isTerminated else {
+                timer.invalidate()
+                return
+            }
+            capture()
+        }
+        timer.tolerance = 0.08
+        targetTimer = timer
+    }
+
+    private static func observedTarget(_ app: NSRunningApplication) -> LastWindowPolicy.Target? {
+        guard !app.isHidden, let bundleID = app.bundleIdentifier,
+              let windows = LastWindowPolicy.snapshot(for: app.processIdentifier)
+        else { return nil }
+        return LastWindowPolicy.lastTarget(
+            windows, display: CGDisplayBounds(CGMainDisplayID()), bundleID: bundleID,
+            pid: app.processIdentifier, now: ProcessInfo.processInfo.systemUptime, recent: recentTarget
+        )
+    }
+
+    private static func closeTarget(_ app: NSRunningApplication) -> CGWindowID? {
+        if LastWindowPolicy.usesWindowServer(app.bundleIdentifier) {
+            return observedTarget(app)?.id
+        }
+        guard case let .single(id) = windowState(app) else { return nil }
+        return id
     }
 
     private static func closeButtonAt(
@@ -188,20 +243,40 @@ class SwiftQuit {
 
         closeClick = nil
 
-        guard let point = event.cgEvent?.location,
-              let button = closeButtonAt(point)
-        else { return }
+        guard let point = event.cgEvent?.location else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        let before = front.flatMap { app -> LastWindowPolicy.Target? in
+            guard LastWindowPolicy.usesWindowServer(app.bundleIdentifier),
+                  app.activationPolicy == .regular, isEligible(app) else { return nil }
+            return observedTarget(app)
+        }
 
-        var pid: pid_t = 0
-
-        guard AXUIElementGetPid(button, &pid) == .success,
-              let app = NSRunningApplication(
-                  processIdentifier: pid
-              ),
-              app.activationPolicy == .regular,
-              isEligible(app),
-              case let .single(windowID) = windowState(app)
-        else { return }
+        let app: NSRunningApplication
+        let windowID: CGWindowID
+        if let button = closeButtonAt(point) {
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(button, &pid) == .success,
+                  let owner = NSRunningApplication(processIdentifier: pid),
+                  owner.activationPolicy == .regular, isEligible(owner)
+            else { return }
+            app = owner
+            if let target = before, target.pid == pid {
+                windowID = target.id
+            } else {
+                guard let id = closeTarget(owner) else { return }
+                windowID = id
+            }
+        } else {
+            // Some custom title bars omit AXCloseButton. A click alone is never
+            // enough: the observed window must disappear and stay closed.
+            guard let owner = front, let target = before,
+                  target.matchesClosePoint(point),
+                  let click = event.cgEvent,
+                  click.getIntegerValueField(.mouseEventWindowUnderMousePointer) == Int64(target.id)
+            else { return }
+            app = owner
+            windowID = target.id
+        }
 
         closeClick = CloseClick(
             app: app,
@@ -253,7 +328,7 @@ class SwiftQuit {
               let app = NSWorkspace.shared.frontmostApplication,
               app.activationPolicy == .regular,
               isEligible(app),
-              case let .single(windowID) = windowState(app)
+              let windowID = closeTarget(app)
         else { return }
 
         requestClose(app, windowID: windowID, reason: "Command-W")
@@ -279,6 +354,10 @@ class SwiftQuit {
             &value
         )
 
+        if result == .noValue, let id = closing,
+           LastWindowPolicy.usesWindowServer(app.bundleIdentifier), AXIsProcessTrusted() {
+            return LastWindowPolicy.state(for: app, accessibilityWindows: [], closing: id)
+        }
         guard result == .success,
               let windows = value as? [AXUIElement]
         else { return .blocked }
@@ -336,50 +415,54 @@ class SwiftQuit {
         let pid = app.processIdentifier
         let token = UUID()
         let name = app.localizedName ?? "Unknown"
+        let special = LastWindowPolicy.usesWindowServer(app.bundleIdentifier)
+        if special {
+            recentTarget = nil
+            os_log("SQ4: %{public}@ gesture=%{public}@ window=%u", type: .default,
+                   app.bundleIdentifier ?? "", reason, windowID)
+        }
 
         pending[pid] = token
 
-        NSLog("%@", "SQ3: close action: \(name), \(reason)")
+        NSLog("%@", "SQ4: close action: \(name), \(reason)")
 
         let delay = max(
             0,
             Int(swiftQuitSettings["closeDelay"] ?? "2") ?? 2
         )
 
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + 0.35
-        ) {
-
+        func checkAfterAnimation(_ attemptsLeft: Int) {
             guard pending[pid] == token else { return }
+            guard isEligible(app) else { pending.removeValue(forKey: pid); return }
 
-            guard isEligible(app),
-                  windowState(app, closing: windowID) == .empty
-            else {
-
+            let state = windowState(app, closing: windowID)
+            if special && attemptsLeft > 0 && (state == .single(windowID) || state == .blocked) {
+                // AppKit sometimes still reports the closing window during animation.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    checkAfterAnimation(attemptsLeft - 1)
+                }
+                return
+            }
+            guard state == .empty else {
                 pending.removeValue(forKey: pid)
-                NSLog("%@", "SQ3: cancelled: \(name)")
                 return
             }
 
-            DispatchQueue.main.asyncAfter(
-                deadline: .now() + max(0.3, Double(delay))
-            ) {
-
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0.3, Double(delay))) {
                 guard pending[pid] == token else { return }
-
                 pending.removeValue(forKey: pid)
-
                 guard isEligible(app),
                       windowState(app, closing: windowID) == .empty
-                else {
-
-                    NSLog("%@", "SQ3: final check cancelled: \(name)")
-                    return
+                else { return }
+                if special {
+                    os_log("SQ4: %{public}@ requesting quit", type: .default, app.bundleIdentifier ?? "")
                 }
-
-                NSLog("%@", "SQ3: terminating: \(name)")
                 terminateApplication(app: app)
             }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            checkAfterAnimation(special ? 3 : 0)
         }
     }
 
@@ -389,7 +472,11 @@ class SwiftQuit {
     
     class func terminateApplication(app:NSRunningApplication) {
         print("Terminated " + (app.localizedName ?? "<no_name>"))
-        app.terminate()
+        let accepted = app.terminate()
+        if LastWindowPolicy.usesWindowServer(app.bundleIdentifier) {
+            os_log("SQ4: %{public}@ quit accepted=%{public}@", type: .default,
+                   app.bundleIdentifier ?? "", String(accepted))
+        }
     }
     
     class func hideMenu(){

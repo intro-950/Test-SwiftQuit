@@ -53,3 +53,24 @@ precondition(!Policy.usesWindowServer("at.obdev.littlesnitch.agent"))
 precondition(!Policy.usesWindowServer("at.obdev.littlesnitch"))
 precondition(!Policy.usesWindowServer(nil))
 print("Things and Little Snitch Network Monitor checks passed.")
+
+// Global shortcut delivery may race with the last window being ordered out.
+for bundle in [Policy.things, Policy.networkMonitor] {
+    func advance(_ windows: [Policy.Window], _ prior: Policy.Target?, _ now: Double,
+                 _ pid: pid_t = 199) -> Policy.Target? {
+        Policy.lastTarget(windows, display: screen, bundleID: bundle, pid: pid, now: now, recent: prior)
+    }
+    let before = advance([monitor, panel, menu], nil, 1)
+    precondition(before?.id == monitor.id)
+    precondition(advance([retained, panel, menu], before, 1.15)?.id == monitor.id)
+    precondition(advance([panel, menu], before, 1.15)?.id == monitor.id)
+    precondition(advance([retained, panel], before, 2.3) == nil)
+    precondition(advance([retained, panel], before, 1.2, 299) == nil)
+    precondition(advance([retained, panel], nil, 1.2) == nil)
+    precondition(advance([retained, other], before, 1.2) == nil)
+    precondition(advance([monitor, list], before, 1.2) == nil)
+    precondition(before!.matchesClosePoint(CGPoint(x: monitor.bounds.minX + 16, y: monitor.bounds.minY + 16)))
+    precondition(!before!.matchesClosePoint(CGPoint(x: monitor.bounds.minX + 37, y: monitor.bounds.minY + 16)))
+    precondition(!before!.matchesClosePoint(CGPoint(x: monitor.bounds.midX, y: monitor.bounds.midY)))
+}
+print("Last-window event timing and click checks passed.")
