@@ -19,6 +19,7 @@ EXECUTABLE = "Contents/MacOS/Swift Quit"
 HELPER = "Contents/Library/LoginItems/LaunchAtLoginHelper.app/Contents/MacOS/LaunchAtLoginHelper"
 PLIST = "Contents/Info.plist"
 UNDO = "Contents/Resources/SwiftQuit-Patch-Undo.zip"
+V4_COMMIT = "f5e150c6a23a75ca42fa2d730f0078f6f18e1606"
 V3_COMMIT = "6fb5ba0f7e514ff6335aed3cce839eb365289d34"
 V2_COMMIT = "4f0f710455fd5f834009a2b856ca2ee9ca613c18"
 PATCH_KEY = "SwiftQuitCompatibilityPatch"
@@ -81,7 +82,7 @@ def contents_match(entries, expected):
 def verified_patch(app, info):
     record = info.get(PATCH_KEY)
     if (not isinstance(record, dict) or record.get("Format") != 1
-            or record.get("Commit") not in (V2_COMMIT, V3_COMMIT, COMMIT)):
+            or record.get("Commit") not in (V2_COMMIT, V3_COMMIT, V4_COMMIT, COMMIT)):
         raise ValueError("В выбранном приложении нет данных для отката этого патча.")
     subprocess.run([CODESIGN, "--verify", "--deep", "--strict", app], check=True)
     return record
@@ -196,7 +197,7 @@ def install(app, work, start, root_metadata, packed, previous=None):
         staged = restore_archive(undo, work / "build", start)
         restore_root_attributes(staged, root_metadata)
     else:
-        # Apply v4 to the verified original, reusing the prior version's exact undo archive.
+        # Apply v5 to the verified original, reusing the prior version's exact undo archive.
         staged = uninstall(app, work, previous)
         saved = previous[PATCH_KEY]
         start = saved["OriginalSnapshot"]
@@ -277,7 +278,7 @@ def wrong_name_message(path):
 
 
 def choose_app(operation):
-    prompt = ("Выберите Swift Quit.app для установки патча №4 или обновления с №2 или №3."
+    prompt = ("Выберите Swift Quit.app для установки патча №5 или обновления с №2, №3 или №4."
               if operation == "install"
               else "Выберите Swift Quit.app, из которого нужно удалить патч.")
     while True:
@@ -321,7 +322,7 @@ def main(operation, target, packed=None):
         if operation == "install" and PATCH_KEY in info:
             record = verified_patch(app, info)
             if record["Commit"] == COMMIT:
-                print("Патч №4 уже установлен. Откат по-прежнему доступен.")
+                print("Патч №5 уже установлен. Откат по-прежнему доступен.")
                 return
         elif operation == "install" and not contents_match(start, BASE):
             raise ValueError("Выберите исходную Swift Quit 1.5. Содержимое выбранной копии отличается от поддерживаемого выпуска.")
@@ -348,7 +349,7 @@ def main(operation, target, packed=None):
     finally:
         os.close(parent_fd)
     if operation == "install":
-        print(f"Патч №4 установлен. Значок в строке меню — крестик.\n{app}")
+        print(f"Патч №5 установлен. Значок в строке меню — крестик.\n{app}")
     else:
         print(f"Исходные файлы и подпись Swift Quit восстановлены. Значок — галочка.\n{app}")
 

@@ -1,23 +1,23 @@
 Swift Quit — обратимый патч для устранения конфликта с BetterCmdTab
 
-Версия 4. Закрытие последнего окна Things и Little Snitch Network Monitor
+Версия 5. Закрытие последнего окна Things и Little Snitch Network Monitor
 на Mac с чипом Apple.
 Исходники приложения и проект Xcode находятся в корне репозитория.
 Проверки окон находятся в scripts/tests/main.swift.
 
 Сборка
 
-GitHub Actions в ветке fix-retained-windows-v4 собирает проект в Xcode,
-проверяет сценарии закрытия и создаёт SwiftQuit-Patch-v4.zip. В артефакте
-Test-SwiftQuit лежит архив приложения, в SwiftQuit-Patch-v4 — готовый патч.
+GitHub Actions в ветке fix-retained-windows-v5 собирает проект в Xcode,
+проверяет сценарии закрытия и создаёт SwiftQuit-Patch-v5.zip. В артефакте
+Test-SwiftQuit лежит архив приложения, в SwiftQuit-Patch-v5 — готовый патч.
 
 Для локальной упаковки на macOS из клона с полной историей сохраните
 Test-SwiftQuit.zip из той же сборки в эту папку под именем
-inputs/Test-SwiftQuit-Patch-4-arm64.zip. В корне репозитория выполните
+inputs/Test-SwiftQuit-Patch-5-arm64.zip. В корне репозитория выполните
 
   /usr/bin/python3 scripts/reversible-patch/build.py
 
-Готовый патч появится в dist/SwiftQuit-Patch-v4.zip. Через --output
+Готовый патч появится в dist/SwiftQuit-Patch-v5.zip. Через --output
 можно задать другой путь. Сборщик временно распаковывает оригинал и
 тестовую сборку, подписывает копию для сравнения и вычисляет разницу.
 В Readme.txt описаны обновление с версий 2 и 3 и откат к оригиналу.

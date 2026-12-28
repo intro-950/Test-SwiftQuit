@@ -15,14 +15,14 @@ import zipfile
 HERE = Path(__file__).parent
 INPUTS = HERE / "inputs"
 REPO = HERE.parents[1]
-DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v4.zip"
+DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v5.zip"
 APP_NAME = "Swift Quit.app"
 HELPER = "Contents/Library/LoginItems/LaunchAtLoginHelper.app"
 SOURCE = "Swift Quit/SwiftQuit.swift"
 INFO = "Contents/Info.plist"
 ICON = "Contents/Resources/Assets.car"
 APP_BINARY = "Contents/MacOS/Swift Quit"
-COMMIT = "f5e150c6a23a75ca42fa2d730f0078f6f18e1606"
+COMMIT = "8e8d2a6b52d10082d11bf4c7be88b03453717de1"
 BASE_COMMIT = "e79862878defee63c77012b45f1af74cdb02bf72"
 
 
@@ -187,7 +187,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="swiftquit-build-") as directory:
         root = Path(directory)
         original = unpack_app("Swift.Quit.zip", root / "original")
-        tested = unpack_app("Test-SwiftQuit-Patch-4-arm64.zip", root / "tested")
+        tested = unpack_app("Test-SwiftQuit-Patch-5-arm64.zip", root / "tested")
         sign_test_app(tested)
         old_state, packed = make_payload(original, tested)
         write_archive(output, old_state, packed)

@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - fix-bettercmdtab-compat
-      - fix-retained-windows-v4
+      - fix-retained-windows-v5
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -50,23 +50,23 @@ jobs:
             "Test-SwiftQuit.zip"
 
       - name: Package reversible patch for Things
-        if: github.ref == 'refs/heads/fix-retained-windows-v4'
+        if: github.ref == 'refs/heads/fix-retained-windows-v5'
         run: |
-          cp Test-SwiftQuit.zip scripts/reversible-patch/inputs/Test-SwiftQuit-Patch-4-arm64.zip
+          cp Test-SwiftQuit.zip scripts/reversible-patch/inputs/Test-SwiftQuit-Patch-5-arm64.zip
           /usr/bin/python3 scripts/reversible-patch/build.py
-          /usr/bin/unzip -tq dist/SwiftQuit-Patch-v4.zip
+          /usr/bin/unzip -tq dist/SwiftQuit-Patch-v5.zip
 
       - name: Upload reversible patch
-        if: github.ref == 'refs/heads/fix-retained-windows-v4'
-        uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/fix-retained-windows-v5'
+        uses: actions/upload-artifact@v5
         with:
-          name: SwiftQuit-Patch-v4
-          path: dist/SwiftQuit-Patch-v4.zip
+          name: SwiftQuit-Patch-v5
+          path: dist/SwiftQuit-Patch-v5.zip
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload application
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Test-SwiftQuit
           path: Test-SwiftQuit.zip
