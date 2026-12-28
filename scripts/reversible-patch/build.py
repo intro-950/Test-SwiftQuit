@@ -15,14 +15,14 @@ import zipfile
 HERE = Path(__file__).parent
 INPUTS = HERE / "inputs"
 REPO = HERE.parents[1]
-DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v3.zip"
+DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v4.zip"
 APP_NAME = "Swift Quit.app"
 HELPER = "Contents/Library/LoginItems/LaunchAtLoginHelper.app"
 SOURCE = "Swift Quit/SwiftQuit.swift"
 INFO = "Contents/Info.plist"
 ICON = "Contents/Resources/Assets.car"
 APP_BINARY = "Contents/MacOS/Swift Quit"
-COMMIT = "6fb5ba0f7e514ff6335aed3cce839eb365289d34"
+COMMIT = "f5e150c6a23a75ca42fa2d730f0078f6f18e1606"
 BASE_COMMIT = "e79862878defee63c77012b45f1af74cdb02bf72"
 
 
@@ -98,7 +98,7 @@ def make_payload(original, tested):
     assert {p for p, state in old_state.items() if state == "directory"} == {
         p for p, state in new_state.items() if state == "directory"
     }
-    marker = b"SQ3: event-driven closing enabled"
+    marker = b"SQ4: event-driven closing enabled"
     assert marker in new_data[APP_BINARY] and marker not in old_data[APP_BINARY]
     assert old_data[ICON] != new_data[ICON]
 
@@ -187,7 +187,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="swiftquit-build-") as directory:
         root = Path(directory)
         original = unpack_app("Swift.Quit.zip", root / "original")
-        tested = unpack_app("Test-SwiftQuit-Patch-3-arm64.zip", root / "tested")
+        tested = unpack_app("Test-SwiftQuit-Patch-4-arm64.zip", root / "tested")
         sign_test_app(tested)
         old_state, packed = make_payload(original, tested)
         write_archive(output, old_state, packed)

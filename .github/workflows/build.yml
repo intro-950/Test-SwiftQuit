@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - fix-bettercmdtab-compat
-      - fix-things-last-window
+      - fix-retained-windows-v4
 
 permissions:
   contents: read
@@ -50,18 +50,18 @@ jobs:
             "Test-SwiftQuit.zip"
 
       - name: Package reversible patch for Things
-        if: github.ref == 'refs/heads/fix-things-last-window'
+        if: github.ref == 'refs/heads/fix-retained-windows-v4'
         run: |
-          cp Test-SwiftQuit.zip scripts/reversible-patch/inputs/Test-SwiftQuit-Patch-3-arm64.zip
+          cp Test-SwiftQuit.zip scripts/reversible-patch/inputs/Test-SwiftQuit-Patch-4-arm64.zip
           /usr/bin/python3 scripts/reversible-patch/build.py
-          /usr/bin/unzip -tq dist/SwiftQuit-Patch-v3.zip
+          /usr/bin/unzip -tq dist/SwiftQuit-Patch-v4.zip
 
       - name: Upload reversible patch
-        if: github.ref == 'refs/heads/fix-things-last-window'
+        if: github.ref == 'refs/heads/fix-retained-windows-v4'
         uses: actions/upload-artifact@v4
         with:
-          name: SwiftQuit-Patch-v3
-          path: dist/SwiftQuit-Patch-v3.zip
+          name: SwiftQuit-Patch-v4
+          path: dist/SwiftQuit-Patch-v4.zip
           if-no-files-found: error
           retention-days: 7
 
