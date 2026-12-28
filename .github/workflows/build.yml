@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 20
 
     env:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check last-window policy
         run: |
@@ -46,6 +48,22 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             "build/Build/Products/Release/Swift Quit.app" \
             "Test-SwiftQuit.zip"
+
+      - name: Package reversible patch for Things
+        if: github.ref == 'refs/heads/fix-things-last-window'
+        run: |
+          cp Test-SwiftQuit.zip scripts/reversible-patch/inputs/Test-SwiftQuit-Patch-3-arm64.zip
+          /usr/bin/python3 scripts/reversible-patch/build.py
+          /usr/bin/unzip -tq dist/SwiftQuit-Patch-v3.zip
+
+      - name: Upload reversible patch
+        if: github.ref == 'refs/heads/fix-things-last-window'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwiftQuit-Patch-v3
+          path: dist/SwiftQuit-Patch-v3.zip
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload application
         uses: actions/upload-artifact@v4

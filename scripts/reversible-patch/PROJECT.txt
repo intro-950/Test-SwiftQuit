@@ -1,34 +1,26 @@
 Swift Quit — обратимый патч для устранения конфликта с BetterCmdTab
 
-Готовый архив SwiftQuit-Patch-v2.zip и исходный diff SwiftQuit-Patch-2.patch
-доступны в GitHub Releases. Архив рассчитан на Swift Quit 1.5 (сборка 1)
-на Mac с чипом Apple. Инструкция по установке и откату находится в Readme.txt.
+Версия 3. Закрытие последнего окна Things на Mac с чипом Apple.
+Исходники приложения и проект Xcode находятся в корне репозитория.
+Проверки окон находятся в scripts/tests/main.swift.
 
-Логика закрытия и проект Xcode находятся в корне репозитория в ветке
-fix-bettercmdtab-compat. В этой ветке зафиксированы подготовка патча,
-инсталлятор и деинсталлятор. Сам Swift-патч соответствует коммиту 4f0f710,
-исходный diff рассчитан от e798628.
+Сборка
 
-Сборка архива
+GitHub Actions в ветке fix-things-last-window собирает проект в Xcode,
+проверяет сценарии закрытия и создаёт SwiftQuit-Patch-v3.zip. В артефакте
+Test-SwiftQuit лежит архив приложения, в SwiftQuit-Patch-v3 — готовый патч.
 
-В корне репозитория на macOS выполните:
+Для локальной упаковки на macOS из клона с полной историей сохраните
+Test-SwiftQuit.zip из той же сборки в эту папку под именем
+inputs/Test-SwiftQuit-Patch-3-arm64.zip. В корне репозитория выполните
 
   /usr/bin/python3 scripts/reversible-patch/build.py
 
-Готовый архив появится в dist/SwiftQuit-Patch-v2.zip. Через --output
-можно задать другой путь. Сборка использует Git и Python 3 из Apple
-Command Line Tools. Xcode и запуск Swift Quit не требуются.
+Готовый патч появится в dist/SwiftQuit-Patch-v3.zip. Через --output
+можно задать другой путь. Сборщик временно распаковывает оригинал и
+тестовую сборку, подписывает копию для сравнения и вычисляет разницу.
+В Readme.txt описаны обновление с версии 2 и откат к оригиналу.
 
-В inputs/ находятся оригинальный Swift Quit 1.5 и тестовая сборка
-4f0f710 из GitHub Actions. Сборщик временно распаковывает обе копии
-и исправляет локальную подпись тестовой копии для сборки архива.
-Интернет для сборки из клона с полной историей не требуется.
-
-Исходный Swift Quit 1.5
-https://github.com/onebadidea/swiftquit/releases/tag/v1.5
-
-Тестовая сборка
-https://github.com/intro-950/Test-SwiftQuit/actions/runs/48889157012
-
-Готовые архивы
-https://github.com/intro-950/Test-SwiftQuit/releases
+Архив Swift Quit 1.5 в inputs/ нужен для построения двоичного патча.
+Тестовая сборка №2 в inputs/ позволяет воспроизвести предыдущую версию
+из ветки fix-bettercmdtab-compat.

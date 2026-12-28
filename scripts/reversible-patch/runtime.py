@@ -19,6 +19,7 @@ EXECUTABLE = "Contents/MacOS/Swift Quit"
 HELPER = "Contents/Library/LoginItems/LaunchAtLoginHelper.app/Contents/MacOS/LaunchAtLoginHelper"
 PLIST = "Contents/Info.plist"
 UNDO = "Contents/Resources/SwiftQuit-Patch-Undo.zip"
+V2_COMMIT = "4f0f710455fd5f834009a2b856ca2ee9ca613c18"
 PATCH_KEY = "SwiftQuitCompatibilityPatch"
 CODESIGN = "/usr/bin/codesign"
 DITTO = "/usr/bin/ditto"
@@ -74,7 +75,7 @@ def contents_match(entries, expected):
 def verified_patch(app, info):
     record = info.get(PATCH_KEY)
     if (not isinstance(record, dict) or record.get("Format") != 1
-            or record.get("Commit") != COMMIT):
+            or record.get("Commit") not in (V2_COMMIT, COMMIT)):
         raise ValueError("В выбранном приложении нет данных для отката этого патча.")
     subprocess.run([CODESIGN, "--verify", "--deep", "--strict", app], check=True)
     return record
@@ -179,14 +180,21 @@ def restore_archive(archive, directory, snapshot):
     return original
 
 
-def install(app, work, start, root_metadata, packed):
+def install(app, work, start, root_metadata, packed, previous=None):
     if os.uname().machine != "arm64":
         raise ValueError("Для этого патча нужен Mac с чипом Apple и Терминал без Rosetta.")
     payload = plistlib.loads(lzma.decompress(base64.b85decode("".join(packed.split()))))
     undo = work / "Original.zip"
-    subprocess.run([DITTO, "-c", "-k", "--sequesterRsrc", "--keepParent", app, undo], check=True)
-    staged = restore_archive(undo, work / "build", start)
-    restore_root_attributes(staged, root_metadata)
+    if previous is None:
+        subprocess.run([DITTO, "-c", "-k", "--sequesterRsrc", "--keepParent", app, undo], check=True)
+        staged = restore_archive(undo, work / "build", start)
+        restore_root_attributes(staged, root_metadata)
+    else:
+        # Apply v3 to the verified original, reusing v2's exact undo archive.
+        staged = uninstall(app, work, previous)
+        saved = previous[PATCH_KEY]
+        start = saved["OriginalSnapshot"]
+        root_metadata = saved["OriginalRoot"]
     apply_delta(staged, payload["Files"])
 
     original_zip = undo.read_bytes()
@@ -263,7 +271,7 @@ def wrong_name_message(path):
 
 
 def choose_app(operation):
-    prompt = ("Выберите исходное приложение Swift Quit.app для установки патча."
+    prompt = ("Выберите Swift Quit.app для установки патча №3 или обновления с №2."
               if operation == "install"
               else "Выберите Swift Quit.app, из которого нужно удалить патч.")
     while True:
@@ -305,10 +313,11 @@ def main(operation, target, packed=None):
         if info.get("CFBundleIdentifier") != BUNDLE_ID:
             raise ValueError("Операция отменена. Идентификатор приложения отличается от onebadidea.Swift-Quit.")
         if operation == "install" and PATCH_KEY in info:
-            verified_patch(app, info)
-            print("Патч №2 уже установлен. Откат по-прежнему доступен.")
-            return
-        if operation == "install" and not contents_match(start, BASE):
+            record = verified_patch(app, info)
+            if record["Commit"] == COMMIT:
+                print("Патч №3 уже установлен. Откат по-прежнему доступен.")
+                return
+        elif operation == "install" and not contents_match(start, BASE):
             raise ValueError("Выберите исходную Swift Quit 1.5. Содержимое выбранной копии отличается от поддерживаемого выпуска.")
         if operation == "uninstall" and PATCH_KEY not in info:
             raise ValueError("В выбранном Swift Quit нет встроенных данных этого патча.")
@@ -318,7 +327,8 @@ def main(operation, target, packed=None):
             if operation == "install":
                 root_metadata = {"Mode": stat.S_IMODE(initial_stat.st_mode),
                                  "Attributes": root_attributes(app)}
-                staged = install(app, work, start, root_metadata, packed)
+                previous = info if PATCH_KEY in info else None
+                staged = install(app, work, start, root_metadata, packed, previous)
             else:
                 staged = uninstall(app, work, info)
             current_stat = app.lstat()
@@ -332,7 +342,7 @@ def main(operation, target, packed=None):
     finally:
         os.close(parent_fd)
     if operation == "install":
-        print(f"Патч №2 установлен. Значок в строке меню — крестик.\n{app}")
+        print(f"Патч №3 установлен. Значок в строке меню — крестик.\n{app}")
     else:
         print(f"Исходные файлы и подпись Swift Quit восстановлены. Значок — галочка.\n{app}")
 

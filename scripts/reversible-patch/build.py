@@ -15,14 +15,14 @@ import zipfile
 HERE = Path(__file__).parent
 INPUTS = HERE / "inputs"
 REPO = HERE.parents[1]
-DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v2.zip"
+DEFAULT_OUTPUT = REPO / "dist" / "SwiftQuit-Patch-v3.zip"
 APP_NAME = "Swift Quit.app"
 HELPER = "Contents/Library/LoginItems/LaunchAtLoginHelper.app"
 SOURCE = "Swift Quit/SwiftQuit.swift"
 INFO = "Contents/Info.plist"
 ICON = "Contents/Resources/Assets.car"
 APP_BINARY = "Contents/MacOS/Swift Quit"
-COMMIT = "4f0f710455fd5f834009a2b856ca2ee9ca613c18"
+COMMIT = "41726daa77ac8c4b367f551f0042cdbc6585b6c3"
 BASE_COMMIT = "e79862878defee63c77012b45f1af74cdb02bf72"
 
 
@@ -98,7 +98,7 @@ def make_payload(original, tested):
     assert {p for p, state in old_state.items() if state == "directory"} == {
         p for p, state in new_state.items() if state == "directory"
     }
-    marker = b"SQ2: event-driven closing enabled"
+    marker = b"SQ3: event-driven closing enabled"
     assert marker in new_data[APP_BINARY] and marker not in old_data[APP_BINARY]
     assert old_data[ICON] != new_data[ICON]
 
@@ -123,19 +123,24 @@ def make_payload(original, tested):
         }
     assert {INFO, APP_BINARY, ICON} <= changes.keys()
 
-    diff = subprocess.check_output(
-        ["git", "-C", REPO, "diff", "--unified=0", BASE_COMMIT, COMMIT, "--", SOURCE],
-        text=True,
-    )
-    lines = [line.split(" @@", 1)[0].removeprefix("@@ ") for line in diff.splitlines()
-             if line.startswith("@@ ")]
-    assert lines
+    def line_ranges(path):
+        diff = subprocess.check_output(
+            ["git", "-C", REPO, "diff", "--unified=0", BASE_COMMIT, COMMIT, "--", path],
+            text=True,
+        )
+        ranges = [line.split(" @@", 1)[0].removeprefix("@@ ") for line in diff.splitlines()
+                  if line.startswith("@@ ")]
+        assert ranges, path
+        return ranges
+
+    things_source = "Swift Quit/ThingsWindows.swift"
     payload = {
         "Files": changes,
         "SourceChanges": {
             "Base": BASE_COMMIT,
             "Path": SOURCE,
-            "LineRanges": lines,
+            "LineRanges": line_ranges(SOURCE),
+            "ThingsWindowPolicy": {"Path": things_source, "LineRanges": line_ranges(things_source)},
             "MenuIconSource": "Swift Quit/Assets.xcassets/MenuIcon.imageset",
             "MenuIconCommit": "50ccf25",
         },
@@ -182,7 +187,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="swiftquit-build-") as directory:
         root = Path(directory)
         original = unpack_app("Swift.Quit.zip", root / "original")
-        tested = unpack_app("Test-SwiftQuit-Patch-2-arm64.zip", root / "tested")
+        tested = unpack_app("Test-SwiftQuit-Patch-3-arm64.zip", root / "tested")
         sign_test_app(tested)
         old_state, packed = make_payload(original, tested)
         write_archive(output, old_state, packed)
